@@ -1,5 +1,5 @@
 use crate::config::MixedPort;
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use base64::{Engine as _, engine::general_purpose};
 use reqwest::{
     Client, Proxy, StatusCode,
@@ -9,6 +9,8 @@ use std::{sync::Arc, time::Duration};
 use sysproxy::Sysproxy;
 use tauri::Url;
 use tristr::alias::String;
+
+const FORK_MAJOR_VERSION_OFFSET: u64 = 100;
 
 #[derive(Debug)]
 pub struct HttpResponse {
@@ -299,19 +301,26 @@ impl NetworkManager {
         user_agent: Option<String>,
         accept_invalid_certs: bool,
     ) -> Result<HttpResponse> {
-        if let Some(response) = super::network_h3::try_get_profile(
-            url,
-            proxy_type,
-            timeout_secs,
-            user_agent.as_deref(),
-            accept_invalid_certs,
-        )
-        .await
+        let user_agent = match user_agent {
+            Some(user_agent) => user_agent,
+            None => {
+                let (major, suffix) = env!("CARGO_PKG_VERSION")
+                    .split_once('.')
+                    .context("package version is missing its minor component")?;
+                let major: u64 = major.parse().context("invalid package major version")?;
+                let upstream_major = major.checked_sub(FORK_MAJOR_VERSION_OFFSET).unwrap_or(major);
+                format!("clash-verge/v{upstream_major}.{suffix}").into()
+            }
+        };
+
+        if let Some(response) =
+            super::network_h3::try_get_profile(url, proxy_type, timeout_secs, user_agent.as_str(), accept_invalid_certs)
+                .await
         {
             return Ok(response);
         }
 
-        self.get(url, proxy_type, timeout_secs, user_agent, accept_invalid_certs)
+        self.get(url, proxy_type, timeout_secs, Some(user_agent), accept_invalid_certs)
             .await
     }
 

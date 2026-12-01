@@ -92,7 +92,7 @@ pub(super) async fn try_get_profile(
     url: &str,
     proxy_type: ProxyType,
     timeout_secs: Option<u64>,
-    user_agent: Option<&str>,
+    user_agent: &str,
     accept_invalid_certs: bool,
 ) -> Option<HttpResponse> {
     let config = build_request_config(url, proxy_type, timeout_secs, user_agent, accept_invalid_certs)
@@ -127,7 +127,7 @@ async fn build_request_config(
     raw_url: &str,
     proxy_type: ProxyType,
     timeout_secs: Option<u64>,
-    user_agent: Option<&str>,
+    user_agent: &str,
     accept_invalid_certs: bool,
 ) -> Result<Option<H3RequestConfig>> {
     let mut parsed = Url::parse(raw_url)?;
@@ -149,11 +149,7 @@ async fn build_request_config(
     parsed.set_username("").ok();
     parsed.set_password(None).ok();
 
-    let ua = user_agent.map_or_else(
-        || format!("clash-verge/v{}", env!("CARGO_PKG_VERSION")),
-        std::string::String::from,
-    );
-    headers.insert(USER_AGENT, HeaderValue::from_str(&ua)?);
+    headers.insert(USER_AGENT, HeaderValue::from_str(user_agent)?);
     headers.insert(ACCEPT_ENCODING, HeaderValue::from_static("gzip"));
 
     let proxy = resolve_socks_proxy(proxy_type).await;
